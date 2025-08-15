@@ -21,8 +21,8 @@ contract Lending is Ownable {
     Corn private i_corn;
     CornDEX private i_cornDEX;
 
-    mapping(address => uint256) public s_userCollateral; // User's collateral balance
-    mapping(address => uint256) public s_userBorrowed; // User's borrowed corn balance
+    mapping(address => uint256) public s_userCollateral; // User's collateral balance eth
+    mapping(address => uint256) public s_userBorrowed; // User's borrowed corn balance corn erc20
 
     event CollateralAdded(address indexed user, uint256 indexed amount, uint256 price);
     event CollateralWithdrawn(address indexed user, uint256 indexed amount, uint256 price);
@@ -45,13 +45,25 @@ contract Lending is Ownable {
     /**
      * @notice Allows users to add collateral to their account
      */
-    function addCollateral() public payable {}
+    function addCollateral() public payable {
+        if (msg.value == 0) {
+            revert Lending__InvalidAmount();
+        }
+        s_userCollateral[msg.sender] += msg.value;
+        emit CollateralAdded(msg.sender, msg.value, i_cornDEX.currentPrice());
+    }
 
     /**
      * @notice Allows users to withdraw collateral as long as it doesn't make them liquidatable
      * @param amount The amount of collateral to withdraw
      */
-    function withdrawCollateral(uint256 amount) public {}
+    function withdrawCollateral(uint256 amount) public {
+        //how to do it
+        // check the user's borrowed corn and get the current collateral value
+        // get price of corn from DEX
+        // calculate the user's position ratio i.e. 120% isn't compromised
+        // if the position ratio is safe, allow withdrawal
+    }
 
     /**
      * @notice Calculates the total collateral value for a user based on their collateral balance
