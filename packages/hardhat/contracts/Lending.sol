@@ -167,29 +167,38 @@ contract Lending is Ownable {
     function liquidate(address user) public {
         //check if the user is liquidatable
         if (!isLiquidatable(user)) {
-            revert Lending__NotLiquidatable();
+            revert Lending__NotLiquidatable(); // Revert if position is not liquidatable
         }
-        uint userDebt = s_userBorrowed[user];
+
+        uint256 userDebt = s_userBorrowed[user]; // Get user's borrowed amount
+
         if (i_corn.balanceOf(msg.sender) < userDebt) {
             revert Lending__InsufficientLiquidatorCorn();
         }
-        //calculate the amount of corn to transfer to the liquidator
+
+        uint256 userCollateral = s_userCollateral[user]; // Get user's collateral balance
+        uint256 collateralValue = calculateCollateralValue(user); // Calculate user's collateral value
+
+        // transfer value of debt to the contract
         i_corn.transferFrom(msg.sender, address(this), userDebt);
+
+        // Clear user's debt
         s_userBorrowed[user] = 0;
 
-        //calculate the value of the collateral
-        uint collateralValue = calculateCollateralValue(user);
-        //calculate liquidation reward
-        uint reward = (collateralValue * LIQUIDATOR_REWARD) / 100;
-        //calculate the amount of collateral to transfer to the liquidator
-        uint totalValue = collateralValue + reward;
-        uint payableAmount = totalValue > collateralValue ? collateralValue : totalValue;
+        // calculate collateral to purchase (maintain the ratio of debt to collateral value)
+        uint256 collateralPurchased = (userDebt * userCollateral) / collateralValue;
+        uint256 liquidatorReward = (collateralPurchased * LIQUIDATOR_REWARD) / 100;
+        uint256 amountForLiquidator = collateralPurchased + liquidatorReward;
+        amountForLiquidator = amountForLiquidator > userCollateral ? userCollateral : amountForLiquidator; // Ensure we don't exceed user's collateral
 
-        s_userCollateral[user] = collateralValue - payableAmount;
-        (bool success, ) = msg.sender.call{ value: payableAmount }("");
+        s_userCollateral[user] = userCollateral - amountForLiquidator;
+
+        // transfer 110% of the collateral needed to cover the debt to the liquidator
+        (bool success, ) = payable(msg.sender).call{ value: amountForLiquidator }("");
         if (!success) {
             revert Lending__TransferFailed();
         }
-        emit Liquidation(user, msg.sender, payableAmount, userDebt, i_cornDEX.currentPrice());
+
+        emit Liquidation(user, msg.sender, amountForLiquidator, userDebt, i_cornDEX.currentPrice());
     }
 }
